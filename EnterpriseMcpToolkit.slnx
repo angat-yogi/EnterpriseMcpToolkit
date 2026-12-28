@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EnterpriseMcp.Database/EnterpriseMcp.Database.csproj" />
+    <Project Path="src/EnterpriseMcp.Host/EnterpriseMcp.Host.csproj" />
+  </Folder>
+</Solution>
