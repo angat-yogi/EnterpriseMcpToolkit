@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>e5abc872-c3bb-4156-b520-331ab32ac271</UserSecretsId>
+
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnterpriseMcp.Database\EnterpriseMcp.Database.csproj" />
+    <ProjectReference Include="..\EnterpriseMcp.Privacy\EnterpriseMcp.Privacy.csproj" />
+    <ProjectReference Include="..\EnterpriseMcp.Email\EnterpriseMcp.Email.csproj" />
+  </ItemGroup>
+
+</Project>

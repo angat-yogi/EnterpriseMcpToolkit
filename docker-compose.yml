@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: enterprise-mcp-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: insurance
+      POSTGRES_USER: lab_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set password}
+      MCP_READER_PASSWORD: ${MCP_READER_PASSWORD:?Set reader password}
+      MCP_PRIVACY_PASSWORD: ${MCP_PRIVACY_PASSWORD:?Set privacy password}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab_admin -d insurance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
