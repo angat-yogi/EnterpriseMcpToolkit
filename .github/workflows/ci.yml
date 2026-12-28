@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-admin-placeholder
+      MCP_READER_PASSWORD: ci-reader-placeholder
+      MCP_PRIVACY_PASSWORD: ci-privacy-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore
+      - run: dotnet test --no-build
+      - run: docker compose config --quiet
+      - run: docker compose up -d --wait
+      - name: Verify synthetic database boundaries and incident counts
+        run: |
+          test "$(docker compose exec -T postgres psql -U lab_admin -d insurance -tAc "SELECT has_table_privilege('mcp_reader','public.customers','SELECT'),has_table_privilege('mcp_reader','ai_safe.claim_failure_summary','SELECT')")" = 'f|t'
+          test "$(docker compose exec -T postgres psql -U lab_admin -d insurance -tAc "SELECT failed_claims FROM ai_safe.claim_failure_summary WHERE app_version='2.4.1'")" = '125'
+          if docker compose exec -T -e PGPASSWORD=ci-reader-placeholder postgres psql -h localhost -U mcp_reader -d insurance -c 'SELECT * FROM public.customers' >/dev/null 2>&1; then exit 1; fi

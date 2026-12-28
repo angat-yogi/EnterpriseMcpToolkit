@@ -8,6 +8,8 @@ services:
       POSTGRES_DB: insurance
       POSTGRES_USER: lab_admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set password}
+      MCP_READER_PASSWORD: ${MCP_READER_PASSWORD:?Set reader password}
+      MCP_PRIVACY_PASSWORD: ${MCP_PRIVACY_PASSWORD:?Set privacy password}
 
     ports:
       - "127.0.0.1:5433:5432"

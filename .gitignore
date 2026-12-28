@@ -481,3 +481,13 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 .env
+
+# Local credentials and generated authentication state
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/client_secret*.json
+**/credentials*.json
+**/token.json
+**/tokens/
+**/token-store/
