@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace EnterpriseMcp.OnCall;
 
@@ -63,6 +64,17 @@ public sealed class OnCallDocumentUpdateService
         request.Content = JsonContent.Create(new { requests = new[] { operation }, writeControl = new { requiredRevisionId = preview.RevisionId } });
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Google Docs update failed with HTTP {(int)response.StatusCode}; create a new preview after checking the document.");
+        if (preview.Operation == "replace")
+        {
+            using var result = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            if (!result.RootElement.TryGetProperty("replies", out var replies) || replies.ValueKind != JsonValueKind.Array || replies.GetArrayLength() == 0 ||
+                !replies[0].TryGetProperty("replaceAllText", out var replacement) || replacement.ValueKind != JsonValueKind.Object)
+                return new OnCallUpdateResult(preview.DocumentId, "Update submitted, but Google did not report a replacement count. Refresh the document to verify the result.");
+            var occurrences = 0;
+            if (replacement.TryGetProperty("occurrencesChanged", out var count) && !count.TryGetInt32(out occurrences))
+                return new OnCallUpdateResult(preview.DocumentId, "Update submitted, but Google returned an invalid replacement count. Refresh the document to verify the result.");
+            return new OnCallUpdateResult(preview.DocumentId, $"Google Docs reported {occurrences} replacement(s). Refresh the document to verify the result.");
+        }
         return new OnCallUpdateResult(preview.DocumentId, "Update submitted to Google Docs. Refresh the document to verify the result.");
     }
 }

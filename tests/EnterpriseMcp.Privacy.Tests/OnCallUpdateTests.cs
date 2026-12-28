@@ -13,6 +13,7 @@ public class OnCallUpdateTests
         public int Posts { get; private set; }
         public string? Body { get; private set; }
         public HttpStatusCode PostStatus { get; set; } = HttpStatusCode.OK;
+        public string PostResponse { get; set; } = "{}";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal("docs.googleapis.com", request.RequestUri!.Host);
@@ -25,8 +26,20 @@ public class OnCallUpdateTests
             }
             Posts++;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(PostStatus) { Content = new StringContent("{}") };
+            return new HttpResponseMessage(PostStatus) { Content = new StringContent(PostResponse) };
         }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task ReplaceReportsActualNumberOfChanges(int changed)
+    {
+        var (service, handler, _) = MakeService();
+        handler.PostResponse = JsonSerializer.Serialize(new { replies = new[] { new { replaceAllText = new { occurrencesChanged = changed } } } });
+        var preview = await service.PreviewAsync(null, "replace", "missing", "new");
+        var result = await service.ApplyAsync(preview.PreviewId);
+        Assert.Contains($"{changed} replacement(s)", result.Status);
     }
 
     private static (OnCallDocumentUpdateService Service, FakeHandler Handler, Func<int> TokenCalls) MakeService(bool enabled = true, bool allowed = true)
