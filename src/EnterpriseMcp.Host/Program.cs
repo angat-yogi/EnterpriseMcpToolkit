@@ -6,8 +6,47 @@ using EnterpriseMcp.Privacy.Services;
 using EnterpriseMcp.Email.Interfaces;
 using EnterpriseMcp.Email.Services;
 using EnterpriseMcp.OnCall;
+using EnterpriseMcp.Host.Security;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
+var sharedMode = builder.Configuration.GetValue<bool>("SharedAccess:Enabled");
+bool IsAllowedEndpoint(Uri uri) => uri.Scheme == Uri.UriSchemeHttps ||
+    (builder.Environment.IsDevelopment() && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
+if (sharedMode)
+{
+    var authority = builder.Configuration["SharedAccess:Authority"];
+    var audience = builder.Configuration["SharedAccess:Audience"];
+    var resource = builder.Configuration["SharedAccess:ResourceUrl"];
+    var auditConnection = builder.Configuration.GetConnectionString("AuditDb");
+    if (!Uri.TryCreate(authority, UriKind.Absolute, out var issuer) || !IsAllowedEndpoint(issuer) ||
+        !Uri.TryCreate(resource, UriKind.Absolute, out var resourceUri) || !IsAllowedEndpoint(resourceUri) || resourceUri.AbsolutePath != "/" || !string.IsNullOrEmpty(resourceUri.Query) || !string.IsNullOrEmpty(resourceUri.Fragment) ||
+        string.IsNullOrWhiteSpace(audience) || string.IsNullOrWhiteSpace(auditConnection))
+        throw new InvalidOperationException("Shared access requires secure authority and root resource URLs, audience, and AuditDb connection. HTTP is allowed only on loopback in Development.");
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+    {
+        options.Authority = authority;
+        options.Audience = audience;
+        options.RequireHttpsMetadata = issuer.Scheme == Uri.UriSchemeHttps;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.ValidateIssuer = true;
+        options.TokenValidationParameters.ValidateAudience = true;
+        options.TokenValidationParameters.ValidateLifetime = true;
+        options.TokenValidationParameters.ValidAlgorithms = ["RS256"];
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = context =>
+            {
+                context.HandleResponse();
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{resource!.TrimEnd('/')}/.well-known/oauth-protected-resource\"";
+                return Task.CompletedTask;
+            }
+        };
+    });
+    builder.Services.AddAuthorization();
+    builder.Services.AddSingleton<ISharedAuditStore>(new SharedAuditStore(auditConnection));
+}
 
 
 GmailAuthenticationService CreateGmailAuth() => new(
@@ -97,15 +136,23 @@ var mcp = builder.Services
     {
         options.Stateless = true;
     })
-    .WithTools<RandomNumberTools>()
-    .WithTools<ClaimInvestigationTools>()
-    .WithTools<CustomerPrivacyTools>()
-    .WithTools<EmailTools>()
-    .WithTools<OnCallTools>()
-    .WithTools<OnCallUpdateTools>();
+    .WithTools<RandomNumberTools>();
 
-if (builder.Configuration.GetValue<bool>("Privacy:EnableRawSyntheticData"))
-    mcp.WithTools<RawCustomerPrivacyTools>();
+if (sharedMode)
+    mcp.WithTools<GroupAccessDemoTools>();
+
+// Shared mode must never fall back to the server's shared downstream credentials.
+// Re-enable each tool only after its downstream per-user authorization is implemented.
+if (!sharedMode)
+{
+    mcp.WithTools<ClaimInvestigationTools>()
+        .WithTools<CustomerPrivacyTools>()
+        .WithTools<OnCallTools>()
+        .WithTools<EmailTools>()
+        .WithTools<OnCallUpdateTools>();
+    if (builder.Configuration.GetValue<bool>("Privacy:EnableRawSyntheticData"))
+        mcp.WithTools<RawCustomerPrivacyTools>();
+}
 
 var privacyConnectionString =
     builder.Configuration.GetConnectionString("PrivacyDb")
@@ -124,6 +171,18 @@ builder.Services.AddScoped<CustomerClaimService>(sp =>
 
 var app = builder.Build();
 
-app.MapMcp();
+if (sharedMode)
+{
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMiddleware<SharedAuditMiddleware>();
+    app.MapGet("/.well-known/oauth-protected-resource", () => Results.Json(new
+    {
+        resource = builder.Configuration["SharedAccess:ResourceUrl"]!.TrimEnd('/') + "/",
+        authorization_servers = new[] { builder.Configuration["SharedAccess:Authority"]!.TrimEnd('/') }
+    })).AllowAnonymous();
+    app.MapMcp().RequireAuthorization();
+}
+else app.MapMcp();
 
 app.Run();

@@ -1,0 +1,11 @@
+{
+  "realm": "enterprise-mcp",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "groups": [
+    { "name": "claims-readers" },
+    { "name": "oncall-readers" },
+    { "name": "privacy-readers" }
+  ]
+}
