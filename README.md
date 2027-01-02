@@ -1,4 +1,5 @@
 # Enterprise MCP Toolkit
+[![M8ven Score](https://m8ven.ai/badge/mcp/angat-yogi-enterprisemcptoolkit-q9kf2e?v=c9e8192495adcd1c08727d370fd1f6fe)](https://m8ven.ai/mcp/angat-yogi-enterprisemcptoolkit-q9kf2e?s=readme)
 
 A local, synthetic insurance-claims lab demonstrating an ASP.NET Core Model Context Protocol (MCP) server, PostgreSQL access boundaries, identifier encryption and optional Gmail incident reports. It is educational software, not a production-ready or HIPAA-compliant system.
 
